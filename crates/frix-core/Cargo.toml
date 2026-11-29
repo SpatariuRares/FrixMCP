@@ -37,3 +37,9 @@ tokio.workspace = true
 toml.workspace = true
 # (the Policy tests also need tokio for async discovery on the FixtureTransport:
 # it is already a normal dependency, so no line in [dev-dependencies].)
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# why: read Router Account passwords through the native credential store.
+keyring-core.workspace = true
+# why: select the login Keychain store for macOS.
+apple-native-keyring-store.workspace = true

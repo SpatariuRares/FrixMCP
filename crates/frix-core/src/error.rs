@@ -204,6 +204,16 @@ pub enum ConfigError {
         /// The I/O error.
         error: String,
     },
+    /// The native store cannot read the Router Account credential.
+    CredentialStoreUnavailable {
+        /// The Router Account.
+        account: String,
+    },
+    /// The Router Account password in the native store is empty.
+    PasswordEmpty {
+        /// The Router Account.
+        account: String,
+    },
     /// No password for the Router Account in the keyring.
     PasswordNotFound {
         /// The Router Account.
@@ -269,6 +279,18 @@ impl ConfigError {
             }
             (Self::KeyringUnavailable { program, error }, Language::It) => {
                 format!("impossibile eseguire {program}: {error}")
+            }
+            (Self::CredentialStoreUnavailable { account }, Language::En) => format!(
+                "the credential store is unavailable for service `{s}`, account `{account}`"
+            ),
+            (Self::CredentialStoreUnavailable { account }, Language::It) => format!(
+                "l'archivio delle credenziali non è disponibile per il servizio `{s}`, account `{account}`"
+            ),
+            (Self::PasswordEmpty { account }, Language::En) => {
+                format!("the keyring item `{s}`/`{account}` is empty")
+            }
+            (Self::PasswordEmpty { account }, Language::It) => {
+                format!("la voce del portachiavi `{s}`/`{account}` è vuota")
             }
             (Self::PasswordNotFound { account }, Language::En) => format!(
                 "Router Account password for `{account}` not found in the keyring \

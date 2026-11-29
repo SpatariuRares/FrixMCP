@@ -1,17 +1,9 @@
 //! Router Account password from the system keyring (docs/PROJECT.md §7.5, §13.5):
-//! on macOS the Keychain ("generic password" item), on Linux the Secret Service
-//! (GNOME Keyring or `KWallet`) via `secret-tool`. In both cases the item has
-//! service `FrixMCP` and account = the config `username`.
+//! on macOS the login Keychain via the native store, on Linux the Secret Service
+//! (GNOME Keyring or `KWallet`) via `secret-tool`. The item has service `FrixMCP`
+//! and account = the config `username`. There is no fallback to files or environment.
 //!
-//! Choice (docs/PROJECT.md §14.2.3): the `/usr/bin/security` CLI instead of the
-//! `keyring` crate. Crate 4.x no longer has an implicit backend: the
-//! `apple-native-keyring-store` store must be chosen (feature `keychain`, which brings
-//! `security-framework` and FFI) and registered at runtime, and it exists only on macOS.
-//! The CLI adds no dependencies, compiles everywhere (on other systems the read fails
-//! with a clear error) and reads the same Keychain item. On Linux the same choice
-//! applies with `/usr/bin/secret-tool` (libsecret). There is no fallback to files or
-//! environment variables.
-
+#[cfg(not(target_os = "macos"))]
 use std::process::{Command, Stdio};
 
 use secrecy::SecretString;
@@ -23,13 +15,13 @@ pub const KEYCHAIN_SERVICE: &str = "FrixMCP";
 
 /// Program that reads the item. Absolute path: no `PATH` through which the program
 /// could be replaced.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 const PROGRAM: &str = "/usr/bin/security";
 #[cfg(target_os = "linux")]
 const PROGRAM: &str = "/usr/bin/secret-tool";
 
 /// Arguments of [`PROGRAM`] to read the password of `account`.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn args(account: &str) -> [&str; 6] {
     [
         "find-generic-password",
@@ -45,7 +37,46 @@ fn args(account: &str) -> [&str; 5] {
     ["lookup", "service", KEYCHAIN_SERVICE, "account", account]
 }
 
+/// Reads the password of `account` from the keyring. Errors never contain the password.
+#[cfg(target_os = "macos")]
+pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
+    password_from_keyring(account, |service, account| {
+        // Startup binds this read to the login Keychain, without changing a process-wide store.
+        let store: std::sync::Arc<keyring_core::CredentialStore> =
+            apple_native_keyring_store::keychain::Store::new()?;
+        keyring_core::Entry::new_in_store(&store, service, account)?.get_password()
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn password_from_keyring(
+    account: &str,
+    read: impl FnOnce(&str, &str) -> keyring_core::Result<String>,
+) -> Result<SecretString, FrixError> {
+    use keyring_core::Error;
+
+    // Do not retain backend errors: some carry the raw credential bytes.
+    let account_name = || account.to_owned();
+    let error = match read(KEYCHAIN_SERVICE, account) {
+        Ok(password) if !password.is_empty() => return Ok(SecretString::from(password)),
+        Ok(_) => ConfigError::PasswordEmpty {
+            account: account_name(),
+        },
+        Err(Error::NoEntry) => ConfigError::PasswordNotFound {
+            account: account_name(),
+        },
+        Err(Error::BadEncoding(_)) => ConfigError::PasswordNotUtf8 {
+            account: account_name(),
+        },
+        Err(_) => ConfigError::CredentialStoreUnavailable {
+            account: account_name(),
+        },
+    };
+    Err(FrixError::Config(error))
+}
+
 /// Reads the password of `account` from the keyring. Errors never contain the output.
+#[cfg(not(target_os = "macos"))]
 pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
     let output = Command::new(PROGRAM)
         .args(args(account))
@@ -63,6 +94,7 @@ pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
 
 /// Parses the output of `security find-generic-password -w` or `secret-tool lookup`:
 /// the password, followed by `\n` if present.
+#[cfg(any(not(target_os = "macos"), test))]
 fn password_from_output(
     succeeded: bool,
     stdout: Vec<u8>,
@@ -99,6 +131,58 @@ mod tests {
     use super::*;
 
     const SECRET: &str = "Zx9-test-secret";
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_read_uses_the_configured_identity_and_keeps_the_exact_secret() {
+        let raw = " Zx9-test-secret\n";
+        let password = password_from_keyring("frixmcp", |service, account| {
+            assert_eq!((service, account), ("FrixMCP", "frixmcp"));
+            Ok(raw.to_owned())
+        })
+        .unwrap();
+        assert_eq!(password.expose_secret(), raw);
+        assert!(!format!("{password:?}").contains(SECRET));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn native_read_distinguishes_failures_in_both_languages_without_credentials() {
+        use crate::language::Language;
+        use keyring_core::Error;
+
+        let invalid_bytes = [b"Zx9-test-secret".as_slice(), &[0xff]].concat();
+        let invalid_debug = format!("{invalid_bytes:?}");
+        let cases = [
+            (Err(Error::NoEntry), "not found", "non trovata"),
+            (Ok(String::new()), "is empty", "è vuota"),
+            (
+                Err(Error::BadEncoding(invalid_bytes)),
+                "not UTF-8 text",
+                "non è testo UTF-8",
+            ),
+            (
+                Err(Error::NoStorageAccess(std::io::Error::other(SECRET).into())),
+                "credential store is unavailable",
+                "archivio delle credenziali non è disponibile",
+            ),
+        ];
+
+        for (result, english, italian) in cases {
+            let error = password_from_keyring("frixmcp", |_, _| result).unwrap_err();
+            assert_eq!(error.kind(), "config");
+            for (language, expected) in [(Language::En, english), (Language::It, italian)] {
+                let text = error.localized(language);
+                assert!(text.contains(expected), "{text}");
+                assert!(text.contains("FrixMCP") && text.contains("frixmcp"));
+                assert!(!text.contains(SECRET));
+                assert!(!text.contains(&invalid_debug));
+            }
+            let debug = format!("{error:?}");
+            assert!(!debug.contains(SECRET));
+            assert!(!debug.contains(&invalid_debug));
+        }
+    }
 
     #[test]
     fn strips_only_the_trailing_newline() {
