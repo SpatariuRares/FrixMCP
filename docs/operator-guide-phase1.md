@@ -25,7 +25,7 @@ openssl s_client -connect 192.168.178.1:49443 </dev/null 2>/dev/null \
 
 Note down the fingerprint (`AA:BB:…`) and whether the IP `192.168.178.1` appears in the SAN.
 
-**3. Password in the keyring.** The command asks for it interactively. On macOS (Keychain):
+**3. Password in the keyring.** On macOS (Keychain), this command asks for it interactively:
 
 ```sh
 security add-generic-password -s FrixMCP -a frixmcp -w
@@ -36,6 +36,17 @@ On Linux the password goes in the Secret Service (GNOME Keyring or KWallet):
 ```sh
 secret-tool store --label=FrixMCP service FrixMCP account frixmcp
 ```
+
+On Windows, open **Credential Manager → Windows Credentials → Add a generic credential**
+as the Windows user who will run FrixMCP. Use:
+
+- **Internet or network address (target):** `FrixMCP/<username>`, e.g. `FrixMCP/frixmcp`, where
+  `<username>` is the configured Router Account name.
+- **User name:** the Router Account name, e.g. `frixmcp`.
+- **Password:** the Router Account password from step 1.
+
+FrixMCP looks up the target as a Generic Credential (`CRED_TYPE_GENERIC`), not by the
+credential's User name field.
 
 **4. Config** in `~/.config/frixmcp/config.toml`, outside the repo:
 
@@ -54,6 +65,14 @@ pinned_sha256 = "AA:BB:…"   # the fingerprint from step 2
 ```
 
 Unknown keys are an error: do not add `[audit]` or other sections.
+
+On Windows, pass the configuration file path explicitly if `HOME` is not set. To check
+Credential Manager and the real router, start FrixMCP with your actual path and confirm that
+the startup message shows the expected Router Account. Stop the server after the check.
+
+```powershell
+cargo run --locked -p frix-mcp -- --config 'C:\path\to\config.toml'
+```
 
 **5. Digest parameters** from the 401 response, without credentials:
 

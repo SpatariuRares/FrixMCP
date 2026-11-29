@@ -1,27 +1,28 @@
 //! Router Account password from the system keyring (docs/PROJECT.md §7.5, §13.5):
 //! on macOS the Keychain search list, on Linux the Secret Service
-//! (GNOME Keyring or `KWallet`) via `secret-tool`. The item has service `FrixMCP`
-//! and account = the config `username`. There is no fallback to files or environment.
+//! (GNOME Keyring or `KWallet`) via `secret-tool`, and on Windows the Credential Manager.
+//! The service is `FrixMCP` and the account is the configured `username`. There is no fallback
+//! to files or environment.
 //!
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use std::process::{Command, Stdio};
 
 use secrecy::SecretString;
 
 use crate::error::{ConfigError, FrixError};
 
-/// `service` of the Keychain item.
+/// Service name of the Router Account credential.
 pub const KEYCHAIN_SERVICE: &str = "FrixMCP";
 
 /// Program that reads the item. Absolute path: no `PATH` through which the program
 /// could be replaced.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 const PROGRAM: &str = "/usr/bin/security";
 #[cfg(target_os = "linux")]
 const PROGRAM: &str = "/usr/bin/secret-tool";
 
 /// Arguments of [`PROGRAM`] to read the password of `account`.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn args(account: &str) -> [&str; 6] {
     [
         "find-generic-password",
@@ -42,6 +43,15 @@ fn args(account: &str) -> [&str; 5] {
 pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
     password_from_keyring(account, macos::read_password)
 }
+
+/// Reads the password of `account` from the keyring. Errors never contain the password.
+#[cfg(target_os = "windows")]
+pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
+    password_from_keyring(account, windows::read_password)
+}
+
+#[cfg(any(target_os = "windows", test))]
+mod windows;
 
 #[cfg(target_os = "macos")]
 mod macos {
@@ -103,7 +113,7 @@ mod macos {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn password_from_keyring(
     account: &str,
     read: impl FnOnce(&str, &str) -> keyring_core::Result<String>,
@@ -120,6 +130,11 @@ fn password_from_keyring(
         Err(Error::NoEntry) => ConfigError::PasswordNotFound {
             account: account_name(),
         },
+        Err(Error::BadEncoding(_)) if cfg!(target_os = "windows") => {
+            ConfigError::PasswordNotUtf16Le {
+                account: account_name(),
+            }
+        }
         Err(Error::BadEncoding(_)) => ConfigError::PasswordNotUtf8 {
             account: account_name(),
         },
@@ -131,7 +146,7 @@ fn password_from_keyring(
 }
 
 /// Reads the password of `account` from the keyring. Errors never contain the output.
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
     let output = Command::new(PROGRAM)
         .args(args(account))
@@ -149,7 +164,7 @@ pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
 
 /// Parses the output of `security find-generic-password -w` or `secret-tool lookup`:
 /// the password, followed by `\n` if present.
-#[cfg(any(not(target_os = "macos"), test))]
+#[cfg(any(not(any(target_os = "macos", target_os = "windows")), test))]
 fn password_from_output(
     succeeded: bool,
     stdout: Vec<u8>,
@@ -187,7 +202,7 @@ mod tests {
 
     const SECRET: &str = "Zx9-test-secret";
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[test]
     fn native_read_uses_the_configured_identity_and_keeps_the_exact_secret() {
         let raw = " Zx9-test-secret\n";
@@ -200,7 +215,7 @@ mod tests {
         assert!(!format!("{password:?}").contains(SECRET));
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[test]
     fn native_read_distinguishes_failures_in_both_languages_without_credentials() {
         use crate::language::Language;
@@ -208,13 +223,18 @@ mod tests {
 
         let invalid_bytes = [b"Zx9-test-secret".as_slice(), &[0xff]].concat();
         let invalid_debug = format!("{invalid_bytes:?}");
+        let (bad_encoding_en, bad_encoding_it) = if cfg!(target_os = "windows") {
+            ("not UTF-16LE text", "non è testo UTF-16LE")
+        } else {
+            ("not UTF-8 text", "non è testo UTF-8")
+        };
         let cases = [
             (Err(Error::NoEntry), "not found", "non trovata"),
             (Ok(String::new()), "is empty", "è vuota"),
             (
                 Err(Error::BadEncoding(invalid_bytes)),
-                "not UTF-8 text",
-                "non è testo UTF-8",
+                bad_encoding_en,
+                bad_encoding_it,
             ),
             (
                 Err(Error::NoStorageAccess(std::io::Error::other(SECRET).into())),

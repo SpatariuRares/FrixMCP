@@ -43,3 +43,9 @@ toml.workspace = true
 keyring-core.workspace = true
 # why: preserve the macOS Keychain search list for existing credentials.
 security-framework.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# why: read Router Account passwords through the native credential store.
+keyring-core.workspace = true
+# why: read Generic Credentials from Windows Credential Manager.
+windows-native-keyring-store.workspace = true

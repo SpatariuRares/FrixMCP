@@ -224,6 +224,11 @@ pub enum ConfigError {
         /// The Router Account.
         account: String,
     },
+    /// The Windows credential is not UTF-16LE text.
+    PasswordNotUtf16Le {
+        /// The Router Account.
+        account: String,
+    },
 }
 
 impl ConfigError {
@@ -306,6 +311,16 @@ impl ConfigError {
             (Self::PasswordNotUtf8 { account }, Language::It) => {
                 format!("la voce del portachiavi `{s}`/`{account}` non è testo UTF-8")
             }
+            (Self::PasswordNotUtf16Le { account }, Language::En) => {
+                format!(
+                    "the Windows Credential Manager item for service `{s}`, account `{account}` is not UTF-16LE text"
+                )
+            }
+            (Self::PasswordNotUtf16Le { account }, Language::It) => {
+                format!(
+                    "la voce di Gestione credenziali di Windows per il servizio `{s}`, account `{account}` non è testo UTF-16LE"
+                )
+            }
         }
     }
 }
@@ -359,6 +374,21 @@ mod tests {
             FrixError::Transport("connection refused".into()),
         ]);
         errors
+    }
+
+    #[test]
+    fn windows_invalid_credential_reports_the_store_and_expected_text_encoding() {
+        let error = FrixError::Config(ConfigError::PasswordNotUtf16Le {
+            account: "frixmcp".to_owned(),
+        });
+        assert_eq!(
+            error.localized(Language::En),
+            "configuration: the Windows Credential Manager item for service `FrixMCP`, account `frixmcp` is not UTF-16LE text"
+        );
+        assert_eq!(
+            error.localized(Language::It),
+            "configurazione: la voce di Gestione credenziali di Windows per il servizio `FrixMCP`, account `frixmcp` non è testo UTF-16LE"
+        );
     }
 
     #[test]
