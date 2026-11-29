@@ -46,8 +46,8 @@ toml = { version = "1.2.1", default-features = false, features = ["std", "parse"
 secrecy = "0.10.3"
 # why: shared password lookup and error handling for native credential stores.
 keyring-core = "1.1.0"
-# why: macOS login Keychain generic passwords, without invoking a subprocess.
-apple-native-keyring-store = { version = "1.0.3", default-features = false, features = ["keychain"] }
+# why: macOS generic passwords from the user’s Keychain search list, without a subprocess.
+security-framework = "3.7.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

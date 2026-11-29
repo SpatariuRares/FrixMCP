@@ -1,5 +1,5 @@
 //! Router Account password from the system keyring (docs/PROJECT.md §7.5, §13.5):
-//! on macOS the login Keychain via the native store, on Linux the Secret Service
+//! on macOS the Keychain search list, on Linux the Secret Service
 //! (GNOME Keyring or `KWallet`) via `secret-tool`. The item has service `FrixMCP`
 //! and account = the config `username`. There is no fallback to files or environment.
 //!
@@ -40,12 +40,67 @@ fn args(account: &str) -> [&str; 5] {
 /// Reads the password of `account` from the keyring. Errors never contain the password.
 #[cfg(target_os = "macos")]
 pub fn keychain_password(account: &str) -> Result<SecretString, FrixError> {
-    password_from_keyring(account, |service, account| {
-        // Startup binds this read to the login Keychain, without changing a process-wide store.
-        let store: std::sync::Arc<keyring_core::CredentialStore> =
-            apple_native_keyring_store::keychain::Store::new()?;
-        keyring_core::Entry::new_in_store(&store, service, account)?.get_password()
-    })
+    password_from_keyring(account, macos::read_password)
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use std::any::Any;
+    use std::sync::Arc;
+
+    use keyring_core::api::{Credential, CredentialApi};
+    use keyring_core::{Entry, Error, Result};
+    use security_framework::os::macos::passwords::find_generic_password;
+
+    // Security.framework's errSecItemNotFound OSStatus.
+    const ITEM_NOT_FOUND: i32 = -25_300;
+
+    pub(super) fn read_password(service: &str, account: &str) -> Result<String> {
+        if account.is_empty() {
+            return Err(Error::NoEntry);
+        }
+        Entry::new_with_credential(Arc::new(SearchListCredential {
+            service: service.to_owned(),
+            account: account.to_owned(),
+        }))
+        .get_password()
+    }
+
+    struct SearchListCredential {
+        service: String,
+        account: String,
+    }
+
+    impl CredentialApi for SearchListCredential {
+        fn get_secret(&self) -> Result<Vec<u8>> {
+            // A null keychain argument searches the user's list in order, as the old CLI did.
+            match find_generic_password(None, &self.service, &self.account) {
+                Ok((password, _)) => Ok(password.to_vec()),
+                Err(error) if error.code() == ITEM_NOT_FOUND => Err(Error::NoEntry),
+                Err(error) => Err(Error::PlatformFailure(Box::new(error))),
+            }
+        }
+
+        fn set_secret(&self, _: &[u8]) -> Result<()> {
+            Err(Error::NotSupportedByStore("read-only credential".into()))
+        }
+
+        fn delete_credential(&self) -> Result<()> {
+            Err(Error::NotSupportedByStore("read-only credential".into()))
+        }
+
+        fn get_credential(&self) -> Result<Option<Arc<Credential>>> {
+            self.get_secret().map(|_| None)
+        }
+
+        fn get_specifiers(&self) -> Option<(String, String)> {
+            Some((self.service.clone(), self.account.clone()))
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -41,5 +41,5 @@ toml.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 # why: read Router Account passwords through the native credential store.
 keyring-core.workspace = true
-# why: select the login Keychain store for macOS.
-apple-native-keyring-store.workspace = true
+# why: preserve the macOS Keychain search list for existing credentials.
+security-framework.workspace = true
