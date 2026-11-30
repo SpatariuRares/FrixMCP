@@ -1031,7 +1031,7 @@ Verified on 2026-11-14 on the reference FRITZ!Box 7590 (FRITZ!OS 8.25, firmware 
 - AVM, *AHA-HTTP-Interface*, 2025-08-05: https://fritz.support/resources/AHA-HTTP-Interface.pdf
 - AVM, *Smart Home REST API* for FRITZ!OS 8.20 (HTML + OpenAPI YAML): https://fritz.support/resources/SmarthomeRestApiFRITZOS82.html , https://fritz.support/resources/SmarthomeRestApiFRITZOS82.yaml
 - AVM, *Mesh Topology* and JSON schema v8.7 (2026-06-19): https://fritz.support/resources/Mesh-Topology.pdf , https://fritz.support/resources/Mesh-Topology_Schema_v8.7.json
-- crates.io, versions as of 2026-11-10 (those in use are in `Cargo.toml`; `rmcp` moved to 3.10.0): `rmcp` 3.9.0, `reqwest` 0.13.5, `quick-xml` 0.42.0, `tokio` 1.54.1, `keyring` 4.2.0, `axum` 0.8.9, `serde` 1.0.229, `thiserror` 2.0.21, `pbkdf2` 0.13.0, `sha2` 0.11.1, `md-5` 0.11.0, `secrecy` 0.10.3, `schemars` 1.2.3, `clap` 4.6.7, `askama` 0.16.1, `tower-http` 0.7.1, `insta` 1.49.0, `cargo-deny` 0.20.2.
+- crates.io, versions as of 2026-11-10 (those in use are in `Cargo.toml`; `rmcp` is now 3.12.0 with default features disabled to omit `chrono`): `rmcp` 3.9.0, `reqwest` 0.13.5, `quick-xml` 0.42.0, `tokio` 1.54.1, `keyring` 4.2.0, `axum` 0.8.9, `serde` 1.0.229, `thiserror` 2.0.21, `pbkdf2` 0.13.0, `sha2` 0.11.1, `md-5` 0.11.0, `secrecy` 0.10.3, `schemars` 1.2.3, `clap` 4.6.7, `askama` 0.16.1, `tower-http` 0.7.1, `insta` 1.49.0, `cargo-deny` 0.20.2.
 - MCP Rust SDK (rmcp): https://github.com/modelcontextprotocol/rust-sdk (README: `#[tool_router]`, `#[tool]`, `Parameters<T>`, `serve(stdio())`; spec 2026-07-28).
 
 ### Other AVM PDFs per service (to consult when implementing the module)

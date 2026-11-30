@@ -7,7 +7,7 @@ version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/SpatariuRares/FrixMCP"
-# MSRV: edition 2024 requires >= 1.85; rmcp 3.10.0 declares rust-version 1.88 (checked in its manifest).
+# MSRV: edition 2024 requires >= 1.85; rmcp 3.12.0 declares rust-version 1.88.
 rust-version = "1.88"
 
 [workspace.dependencies]
@@ -19,8 +19,9 @@ frix-core = { path = "crates/frix-core", version = "0.2.0" }
 quick-xml = "0.42.0"
 # why: FrixError with typed variants without boilerplate (docs/PROJECT.md §6.2).
 thiserror = "2.0.21"
-# why: official MCP SDK; server, macros and stdio only, no HTTP feature (docs/PROJECT.md §6.3).
-rmcp = { version = "3.10.0", default-features = false, features = ["server", "macros", "transport-io"] }
+# why: official MCP SDK; server, macros and stdio only (docs/PROJECT.md §6.3).
+# Default features stay off to exclude the unmaintained chrono dependency (RUSTSEC-2026-0543).
+rmcp = { version = "3.12.0", default-features = false, features = ["server", "macros", "transport-io"] }
 # why: async runtime required by rmcp and the stdio transport.
 tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread", "macros", "io-std"] }
 # why: serialization of tool responses as structured JSON.
