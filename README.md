@@ -4,8 +4,8 @@ An MCP server that lets an AI assistant read the state of a FRITZ!Box router: co
 
 Ask Claude "who is connected right now?" or "why is the internet slow?" and it answers from your router's live data instead of you digging through the AVM web interface.
 
-- **Read-only.** Version 0.1 has no tool that changes anything on the router. Every action of the router's 35 TR-064 services is classified, and anything that writes is denied by the policy in `frix-core`.
-- **No secrets in files.** The router password lives in the system keyring: the macOS Keychain, or the Secret Service on Linux (GNOME Keyring, KWallet).
+- **Read-only.** No tool changes anything on the router. Every action of the router's 35 TR-064 services is classified, and anything that writes is denied by the policy in `frix-core`.
+- **No secrets in files.** The router password lives in the system keyring: macOS Keychain, Windows Credential Manager, or Linux Secret Service.
 - **Pinned TLS.** The server talks to the router only over HTTPS on its TR-064 port and accepts only the certificate whose SHA-256 fingerprint you configured.
 - **Nothing exposed.** The server speaks MCP over stdio; it opens no network port.
 
@@ -13,7 +13,7 @@ Tested on a FRITZ!Box 7590 with FRITZ!OS 8.25. Other models with TR-064 probably
 
 ## Requirements
 
-- macOS (the password is read from the Keychain with `/usr/bin/security`) or Linux (from the Secret Service with `/usr/bin/secret-tool`, package `libsecret`).
+- macOS with Keychain, Windows with Credential Manager, or Linux with a running Secret Service (such as GNOME Keyring or KWallet) and `/usr/bin/secret-tool` (`libsecret-tools` on Debian/Ubuntu). macOS and Windows use the native keyring without a subprocess.
 - Rust 1.88 or newer (`rustup`).
 - A FRITZ!Box with "Access for applications" (TR-064) enabled: Home Network → Network → Network Settings.
 - An MCP client, for example Claude Desktop or Claude Code.
@@ -21,10 +21,12 @@ Tested on a FRITZ!Box 7590 with FRITZ!OS 8.25. Other models with TR-064 probably
 ## Install
 
 ```sh
-cargo install --git https://github.com/SpatariuRares/FrixMCP --tag v0.1.0 frix-mcp
+cargo install --locked --git https://github.com/SpatariuRares/FrixMCP --tag v0.2.0 frix-mcp
 ```
 
-This puts `frix-mcp` in `~/.cargo/bin`.
+This puts `frix-mcp` in `~/.cargo/bin` on macOS/Linux, or `frix-mcp.exe` in `%USERPROFILE%\.cargo\bin` on Windows, with the default Cargo configuration.
+
+Windows support is included in v0.2.0, but the Credential Manager setup has not yet been verified end to end on Windows with a real router.
 
 ## Setup
 
@@ -35,7 +37,7 @@ This puts `frix-mcp` in `~/.cargo/bin`.
 
 FRITZ!OS also grants the Phone, Dial, Smart Home and App rights together with "FRITZ!Box Settings", and they cannot be removed. The read-only policy is what limits the server, not the router account.
 
-**2. Store the password in the keyring.** The command asks for it interactively.
+**2. Store the password in the keyring.** Use the Router Account password and the same account name as `username` in the config.
 
 On macOS:
 
@@ -43,22 +45,26 @@ On macOS:
 security add-generic-password -s FrixMCP -a frixmcp -w
 ```
 
+macOS may ask you to allow FrixMCP to read an existing item on first access.
+
+On Windows, open **Credential Manager → Windows Credentials → Add a generic credential** as the Windows user who will run FrixMCP. Set the address to `FrixMCP/<username>` (for example, `FrixMCP/frixmcp`), the user name to the Router Account name, and the password to the Router Account password.
+
 On Linux:
 
 ```sh
 secret-tool store --label=FrixMCP service FrixMCP account frixmcp
 ```
 
-The account (`-a`) must match the `username` in the config.
+Existing Linux entries using `service FrixMCP account <username>` still work. No Linux keyring migration is needed for v0.2.0.
 
-**3. Read the router's certificate fingerprint:**
+**3. Read the router's certificate fingerprint** from a shell with OpenSSL and network access to the router. On Windows, you can run this from WSL or another machine on the same network:
 
 ```sh
 openssl s_client -connect 192.168.178.1:49443 </dev/null 2>/dev/null \
   | openssl x509 -noout -fingerprint -sha256
 ```
 
-**4. Write the config** at `~/.config/frixmcp/config.toml`:
+**4. Write the config** at `~/.config/frixmcp/config.toml` on macOS/Linux. On Windows, save it where you prefer and pass that path explicitly with `--config`:
 
 ```toml
 host = "192.168.178.1"
@@ -87,6 +93,8 @@ Unknown keys are an error. Command-line flags override the file: run `frix-mcp -
   }
 }
 ```
+
+On Windows, set `command` to the full path to `frix-mcp.exe` and replace the `--config` path with your file location. In JSON, escape each backslash (for example, `C:\\Users\\<you>\\.cargo\\bin\\frix-mcp.exe`).
 
 On startup the server prints the router account and its rights on stderr. In Claude Code, `/mcp` should show `frix` as connected with 15 tools.
 

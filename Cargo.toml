@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/frix-core", "crates/frix-mcp", "crates/frix-web", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/SpatariuRares/FrixMCP"
@@ -14,7 +14,7 @@ rust-version = "1.88"
 # Every dependency has a `# why:` line and must pass `cargo deny check`.
 # Candidate versions in docs/PROJECT.md §6.5; they are added here only when a crate uses them.
 # why: library crate shared by the binaries (dependency rule, docs/PROJECT.md §6.1).
-frix-core = { path = "crates/frix-core", version = "0.1.0" }
+frix-core = { path = "crates/frix-core", version = "0.2.0" }
 # why: event-based parsing of tr64desc.xml, SCPDs and SOAP responses (docs/PROJECT.md §6.5).
 quick-xml = "0.42.0"
 # why: FrixError with typed variants without boilerplate (docs/PROJECT.md §6.2).
